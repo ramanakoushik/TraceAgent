@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TraceAgent health</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --muted: #777; --ink: #2563a8; --bad: #b3261e }
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 1100px; padding: 24px }
+  h1 { font-size: 20px; margin: 0 } p { color: var(--muted); margin: 4px 0 20px }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px }
+  section { border: 1px solid var(--line); border-radius: 8px; padding: 12px }
+  h2 { font-size: 13px; font-weight: 500; margin: 0; color: var(--muted) }
+  strong { font-size: 24px; font-variant-numeric: tabular-nums } .bad strong { color: var(--bad) }
+  svg { display: block; width: 100%; height: 40px; margin-top: 6px } polyline { fill: none; stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke }
+</style>
+<h1>TraceAgent health</h1>
+<p id="status">Waiting for the first sample (every 5 seconds)…</p>
+<main id="grid"></main>
+<script>
+const fmt = (n, u) => (u === 'ms' ? n.toFixed(1) + ' ms' : n.toLocaleString() + (u ? ' ' + u : ''));
+const rate = k => (s, i, a) => i ? Math.max(0, s[k] - a[i - 1][k]) / 5 : 0;
+const charts = [
+  ['Events per second', rate('ingested'), '/s'], ['Request latency (p95)', s => s.http_p95_ms, 'ms'],
+  ['Ingest latency (p95)', s => s.ingest_p95_ms, 'ms'], ['Redaction time (p95)', s => s.redact_p95_ms, 'ms'],
+  ['Broadcast queue depth', s => s.queue_depth, ''], ['Collector queue depth', s => s.collector_queue_depth, ''],
+  ['Database connections in use', s => s.db_in_use, ''], ['Connected dashboards', s => s.ws_clients, ''],
+  ['Events not stored', s => s.failed, '', 1], ['Malformed events rejected', s => s.rejected, '', 1],
+  ['Events dropped by collectors', s => s.collector_dropped, '', 1], ['Slow dashboards dropped', s => s.ws_dropped, '', 1],
+];
+async function load() {
+  const status = document.getElementById('status');
+  try {
+    const data = await (await fetch('samples')).json();
+    if (!data.length) return;
+    status.textContent = 'Last 30 minutes. Updated ' + new Date(data.at(-1).at).toLocaleTimeString();
+    document.getElementById('grid').innerHTML = charts.map(([name, f, unit, alarm]) => {
+      const v = data.map(f), max = Math.max(...v, 1e-9), last = v.at(-1);
+      const pts = v.map((y, i) => `${v.length > 1 ? i / (v.length - 1) * 100 : 0},${38 - y / max * 36}`).join(' ');
+      return `<section class="${alarm && last > 0 ? 'bad' : ''}"><h2>${name}</h2><strong>${fmt(last, unit)}</strong>
+        <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg></section>`;
+    }).join('');
+  } catch { status.textContent = 'The backend is not responding. Retrying…'; }
+}
+load(); setInterval(load, 5000);
+</script>
+</html>

@@ -1,0 +1,36 @@
+# HTTPS overlay. Set DOMAIN in .env, point its DNS here, open ports 80 and 443, then:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+services:
+  backend:
+    environment:
+      PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in .env}
+      ALLOWED_ORIGINS: https://${DOMAIN}
+      TRUST_PROXY: "true"
+    ports: !override
+      - "127.0.0.1:9090:9090"
+  frontend:
+    environment:
+      NEXT_PUBLIC_API_URL: "" # same address as the dashboard
+    ports: !reset []
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro,Z # Z: readable under SELinux
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      backend: { condition: service_healthy }
+      frontend: { condition: service_healthy }
+
+volumes:
+  caddy-data:
+  caddy-config:

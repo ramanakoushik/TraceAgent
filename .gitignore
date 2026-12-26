@@ -1,0 +1,7 @@
+.env
+node_modules/
+.next/
+*.tsbuildinfo
+backend/bin/
+backend/traceagent-*
+.swc/
